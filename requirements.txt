@@ -1,0 +1,12 @@
+streamlit
+langchain
+langchain-community
+langchain-classic
+langchain-huggingface
+langchain-chroma
+langchain-text-splitters
+langchain-core
+pypdf
+sentence-transformers
+python-dotenv
+pysqlite3-binary
