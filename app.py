@@ -36,6 +36,17 @@ if "HUGGINGFACEHUB_API_TOKEN" not in os.environ:
     )
     st.stop()
 
+HF_TOKEN = os.environ["HUGGINGFACEHUB_API_TOKEN"].strip()
+
+if not HF_TOKEN.startswith("hf_"):
+    st.error(
+        f"Your Hugging Face token doesn't look valid (it starts with "
+        f"{HF_TOKEN[:6]!r} instead of 'hf_...'). This usually means it was "
+        f"pasted with extra quotes, spaces, or a stray character in your "
+        f".env file or Streamlit Secrets. Fix it and reboot the app."
+    )
+    st.stop()
+
 # --- Cache the embeddings model so it only loads once ---
 @st.cache_resource
 def get_embeddings():
@@ -49,6 +60,7 @@ def get_llm():
         task="conversational",
         max_new_tokens=512,
         temperature=0.5,
+        huggingfacehub_api_token=HF_TOKEN,
     )
     return ChatHuggingFace(llm=llm_endpoint)
 
@@ -74,8 +86,26 @@ if uploaded_file is not None and uploaded_file.name != st.session_state.processe
             loader = PyPDFLoader(tmp_path)
             documents = loader.load()
 
+            if len(documents) == 0:
+                st.error("Could not load any pages from this PDF. The file may be corrupted.")
+                st.stop()
+
             text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
             docs = text_splitter.split_documents(documents)
+
+            # Drop chunks that are empty/whitespace-only (can happen with scanned PDFs)
+            docs = [d for d in docs if d.page_content and d.page_content.strip()]
+
+            if len(docs) == 0:
+                st.error(
+                    "No extractable text was found in this PDF. It's likely a scanned "
+                    "or image-only document. This app needs a text-based PDF — try "
+                    "running it through OCR first (e.g. Adobe Acrobat's 'Recognize Text', "
+                    "or a tool like ocrmypdf) and upload the result."
+                )
+                st.stop()
+
+            st.caption(f"Loaded {len(documents)} page(s), split into {len(docs)} chunk(s).")
 
             embeddings = get_embeddings()
             vectorstore = Chroma.from_documents(docs, embeddings)
